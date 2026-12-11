@@ -351,9 +351,10 @@ cfg.OBSTACLES_SCENARIOS["high"]     # 6 obstáculos
 
 ---
 
-## Autor
+## Autores
 
-Erick Ordaz-Rivas — erick.ordazrv@uanl.edu.mx  
+Erick de Jesús Ordaz-Rivas        — erick.ordazrv@uanl.edu.mx
+Dominik Alejandro Galván Vázquez  — dominik.galvanv@uanl.edu.mx
 FIME — Universidad Autónoma de Nuevo León
 
 **Referencias:**  
