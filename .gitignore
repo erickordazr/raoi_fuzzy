@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.npy
+results/
+*.mp4
+*.png
+.venv/
+venv/
+.env
+.pytest_cache/
