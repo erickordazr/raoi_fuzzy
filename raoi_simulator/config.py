@@ -61,7 +61,7 @@ RAOI_WEIGHTS: dict = {
     "w_r": 0.8,   # Peso de repulsión  (dominante)
     "w_o": 0.5,   # Peso de orientación
     "w_a": 0.3,   # Peso de atracción
-    "w_I": 0.2,   # Peso de influencia fijo (sistema difuso apagado)
+    "w_I": 0.6,   # Peso de influencia fijo (sistema difuso apagado)
 }
 """
 Pesos de cada zona de percepción.
