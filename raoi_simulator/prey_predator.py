@@ -737,4 +737,11 @@ def statistical_run(
         vals = np.array([row[k] for row in rows], dtype=float)
         print(f"  {k:<30}: {np.nanmean(vals):>10.4f} ± {np.nanstd(vals):.4f}")
     print(f"{sep}\n  CSV: {path}")
+    try:
+        from .export import save_xlsx_for_csv
+        save_xlsx_for_csv(rows, path, "prey_predator",
+                          meta={"replicas": replicas, "params": params},
+                          metric_keys=METRIC_KEYS)
+    except ImportError:
+        print("  (Excel omitido: pip install pandas openpyxl)")
     return rows

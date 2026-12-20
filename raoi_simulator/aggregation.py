@@ -591,6 +591,11 @@ def _save_statistical_run(
     print(f"\n  Guardado:")
     print(f"    {csv_path}")
     print(f"    {npy_path}")
+    try:
+        from .export import save_xlsx_aggregation
+        save_xlsx_aggregation(result_dict, csv_path)
+    except ImportError:
+        print("  (Excel omitido: pip install pandas openpyxl)")
     return csv_path, npy_path
 
 

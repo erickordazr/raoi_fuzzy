@@ -97,7 +97,8 @@ def save_xlsx(rows: list, path: str,
         "pandas": pd.__version__,
     }
     for k, v in (meta or {}).items():
-        info[k] = json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v
+        info[k] = (json.dumps(v, ensure_ascii=False, default=str)
+                   if isinstance(v, (dict, list)) else v)
 
     with pd.ExcelWriter(path, engine="openpyxl") as xw:
         df.to_excel(xw, sheet_name="runs", index=False)
@@ -110,3 +111,46 @@ def save_xlsx(rows: list, path: str,
         _style(xw.sheets["medians"], freeze_cols=len(cond_cols))
         _style(xw.sheets["meta"])
     return path
+
+
+def save_xlsx_for_csv(rows: list, csv_path: str, task: str,
+                      meta: Optional[dict] = None,
+                      metric_keys: Optional[list] = None) -> str:
+    """Escribe el .xlsx con el mismo nombre que el CSV (foraging, prey-predator)."""
+    xlsx = save_xlsx(rows, os.path.splitext(csv_path)[0] + ".xlsx",
+                     metric_keys=metric_keys, meta={"task": task, **(meta or {})})
+    print(f"  Excel: {xlsx}")
+    return xlsx
+
+
+def _flatten_metrics(m: dict, n_stim: int) -> dict:
+    """Escalares tal cual; listas de longitud n_estímulos se abren en <clave>_s1, _s2…"""
+    out = {}
+    for k, v in m.items():
+        if isinstance(v, (bool, int, float, np.integer, np.floating)):
+            out[k] = v
+        elif isinstance(v, (list, tuple, np.ndarray)):
+            arr = np.asarray(v)
+            if arr.ndim == 1 and arr.dtype.kind in "biuf" and len(arr) == n_stim:
+                for i, x in enumerate(arr, 1):
+                    out[f"{k}_s{i}"] = float(x)
+    return out
+
+
+def save_xlsx_aggregation(result_dict: dict, csv_path: str) -> str:
+    """Excel de la corrida estadística de agregación (una fila por réplica)."""
+    cfg = result_dict["config"]
+    n_stim = len(cfg["stimuli"])
+    rows = []
+    for rep, m in enumerate(result_dict["all"]):
+        desc = {"replica": rep, "seed": cfg.get("seed_base", config.SEED) + rep,
+                "individuals": cfg["individuals"], "n_stimuli": n_stim,
+                "n_obstacles": len(cfg["obstacles"]),
+                "use_fuzzy": int(bool(cfg["use_fuzzy"]))}
+        flat = {k: v for k, v in _flatten_metrics(m, n_stim).items() if k not in desc}
+        rows.append({**desc, **flat})
+    metric_keys = [k for k in rows[0] if k not in
+                   {"replica", "seed", "individuals", "n_stimuli", "n_obstacles", "use_fuzzy"}]
+    return save_xlsx_for_csv(rows, csv_path, "aggregation",
+                             meta={"replicas": len(rows), "config": cfg},
+                             metric_keys=metric_keys)

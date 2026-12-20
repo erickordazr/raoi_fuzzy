@@ -718,6 +718,13 @@ def statistical_run(
     path = save_csv(rows, os.path.join(output_dir, f"foraging_{stamp}.csv"))
     _print_summary(rows)
     print(f"  CSV: {path}")
+    try:
+        from .export import save_xlsx_for_csv
+        save_xlsx_for_csv(rows, path, "foraging",
+                          meta={"replicas": replicas, "params": params},
+                          metric_keys=METRIC_KEYS)
+    except ImportError:
+        print("  (Excel omitido: pip install pandas openpyxl)")
     return rows
 
 
