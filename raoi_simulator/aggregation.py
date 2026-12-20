@@ -44,7 +44,6 @@ from tqdm import tqdm
 
 from raoi_simulator import config
 from raoi_simulator import metrics as mtr
-from raoi_simulator import visualization as viz
 from raoi_simulator.behavior import (
     combined_direction,
     detect_neighbors,
@@ -393,6 +392,7 @@ def run(
     all_metrics.update(mtr.influence_weight_stats(wi_report))
 
     if animation:
+        from . import visualization as viz  # pygame/OpenCV solo si se anima
         viz.animate_report(
             report[:, :, :8],
             environment={

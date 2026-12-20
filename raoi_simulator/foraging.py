@@ -64,7 +64,6 @@ from tqdm import tqdm
 
 from . import config
 from . import metrics as mtr
-from . import visualization as viz
 from .behavior import (
     combined_direction,
     detect_neighbors,
@@ -543,6 +542,7 @@ def run(
             "objectbox_center":   list(objectbox_center),
             "obstacles":          obstacles,
         }
+        from . import visualization as viz  # pygame/OpenCV solo si se anima
         viz.animate_foraging(
             report          = report,
             objects_report  = objects_report,

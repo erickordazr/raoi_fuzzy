@@ -51,7 +51,7 @@ from .fuzzy_influence import compute_wi
 from .metrics import compute_all
 from .plots import generate_all
 
-from . import config, metrics, behavior, dynamics, environment, visualization, plots
+from . import config, metrics, behavior, dynamics, environment, plots
 
 __all__ = [
     "run",
@@ -72,3 +72,11 @@ __all__ = [
     "experiments",
     "analysis",
 ]
+
+
+def __getattr__(name):
+    """Carga perezosa de `visualization` (pygame y OpenCV) solo cuando se pide."""
+    if name == "visualization":
+        import importlib
+        return importlib.import_module(".visualization", __name__)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

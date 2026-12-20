@@ -42,6 +42,14 @@ requirements.txt
 pip install -r requirements.txt
 ```
 
+O como paquete (permite `import raoi_simulator` desde cualquier carpeta; `[dev]` agrega pytest):
+
+```bash
+pip install -e ".[dev]"
+```
+
+`pygame` y OpenCV solo se cargan cuando se anima una simulación, así que las corridas sin animación (experimentos, servidores sin pantalla) no los necesitan en ejecución.
+
 ---
 
 ## Uso rápido
@@ -155,7 +163,14 @@ Por defecto se corre el diseño del paper (`experiments.DEFAULT_FACTORS`), con t
 
 Con `--rules stimulus_count` (o `task_adapted`) se usa una sola base y quedan 2 modos.
 
-Se guarda un CSV con una fila por corrida (condición, réplica, semilla, parámetros y métricas) en `results/experiments/`, y junto a él un Excel con el mismo nombre (ver [Exportación a Excel](#exportación-a-excel)). Los factores y parámetros fijos se cambian con `run_factorial(task, replicas, factors=..., base=...)`. Las condiciones con w_I fijo se corren una sola vez, porque ahí la base de reglas no interviene.
+Se guarda un CSV con una fila por corrida (condición, réplica, semilla, parámetros y métricas) en `results/experiments/`, y junto a él un Excel con el mismo nombre (ver [Exportación a Excel](#exportación-a-excel)). Cada corrida se guarda en `<nombre>.partial.csv` apenas termina, así que una interrupción no pierde el avance. Para continuar sin repetir lo hecho, repite el mismo comando con `--resume`:
+
+```bash
+python -m raoi_simulator.experiments foraging 60 --jobs 4 \
+    --resume results/experiments/foraging_factorial_<fecha>.partial.csv
+```
+
+Debe ser el mismo diseño (mismos factores, réplicas y `--rules`); si no, avisa y no mezcla resultados. Al terminar se escriben el CSV y el Excel finales y se borra el parcial. Los factores y parámetros fijos se cambian con `run_factorial(task, replicas, factors=..., base=...)`. Las condiciones con w_I fijo se corren una sola vez, porque ahí la base de reglas no interviene.
 
 ### Flujo de experimentos
 
@@ -181,6 +196,8 @@ El glosario completo de métricas de las tres tareas y del peso difuso, con defi
 ```bash
 python -m pytest tests -q
 ```
+
+Hay un workflow de GitHub Actions (`.github/workflows/tests.yml`) que corre las pruebas en Python 3.10, 3.11 y 3.12.
 
 ---
 

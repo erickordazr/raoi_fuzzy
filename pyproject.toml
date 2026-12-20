@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "raoi-simulator"
+version = "0.1.0"
+description = "Simulador de enjambre RAOI con peso de influencia w_I difuso: agregación, foraging y prey-predator"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "Erick de Jesús Ordaz-Rivas", email = "erick.ordazrv@uanl.edu.mx" },
+    { name = "Dominik Alejandro Galván Vázquez", email = "dominik.galvanv@uanl.edu.mx" },
+]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "tqdm>=4.65",
+    "pygame>=2.4",
+    "opencv-python>=4.8",
+    "matplotlib>=3.7",
+    "pandas>=2.0",
+    "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[tool.setuptools.packages.find]
+include = ["raoi_simulator*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

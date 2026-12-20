@@ -21,6 +21,13 @@ Desde consola:
     python -m raoi_simulator.experiments foraging 60 --jobs 4
     python -m raoi_simulator.experiments foraging 60 --jobs 4 --progress
 
+Cada corrida se escribe al terminar en <nombre>.partial.csv. Si el proceso se
+interrumpe (Ctrl-C, caída, apagón), se continúa sin repetir lo hecho con los
+mismos argumentos más --resume:
+    python -m raoi_simulator.experiments foraging 60 --jobs 4 \
+        --resume results/experiments/foraging_factorial_<fecha>.partial.csv
+Al terminar se escriben el CSV y el Excel finales y se borra el parcial.
+
 Con --progress no se corre el diseño factorial: se comparan w_I fijo, difuso
 con 'stimulus_count' y difuso con 'task_adapted' en la configuración base, y
 se guardan las figuras de avance de la tarea y de w_I en el tiempo.
@@ -30,10 +37,11 @@ Autores: Erick Ordaz-Rivas <erick.ordazrv@uanl.edu.mx>
 """
 
 import argparse
+import csv
 import datetime
 import itertools
 import os
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from typing import Optional
 
 from tqdm import tqdm
@@ -144,6 +152,45 @@ def _run_one(args: tuple) -> dict:
     return row
 
 
+_PARTIAL_SUFFIX = ".partial.csv"
+
+
+def _append_row(path: str, row: dict) -> None:
+    """Agrega una fila al CSV parcial (con encabezado si es nuevo) y la fuerza a disco."""
+    new = not os.path.exists(path) or os.path.getsize(path) == 0
+    with open(path, "a", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(row.keys()))
+        if new:
+            w.writeheader()
+        w.writerow(row)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _load_partial(path: str) -> list:
+    """Lee un CSV parcial; descarta filas incompletas (p. ej. cortadas por una caída)."""
+    from .analysis import load_rows
+    return [r for r in load_rows(path) if all(v is not None for v in r.values())]
+
+
+def _pending_jobs(jobs: list, done_rows: list) -> list:
+    """
+    Corridas que faltan según las filas ya guardadas.
+
+    Raises:
+        ValueError: si el parcial trae corridas que no pertenecen al diseño actual
+                    (se cambiaron factores, réplicas o parámetros base).
+    """
+    done = {(r["condition_id"], r["replica"]) for r in done_rows}
+    valid = {(c["condition_id"], rep) for _, c, rep in jobs}
+    stray = done - valid
+    if stray:
+        raise ValueError(
+            f"El parcial tiene {len(stray)} corridas que no están en el diseño actual "
+            "(¿cambiaron factores, réplicas o --rules?). Usa los mismos argumentos.")
+    return [j for j in jobs if (j[1]["condition_id"], j[2]) not in done]
+
+
 def run_factorial(
     task:       str,
     replicas:   int,
@@ -151,9 +198,14 @@ def run_factorial(
     base:       Optional[dict] = None,
     n_jobs:     int = 1,
     output_dir: str = "results/experiments",
+    resume:     Optional[str] = None,
 ) -> list:
     """
     Ejecuta el diseño factorial completo y guarda un CSV con todas las corridas.
+
+    Cada corrida se guarda en <nombre>.partial.csv apenas termina, así que una
+    interrupción no pierde el avance. Al final se escriben el CSV y el Excel y se
+    borra el parcial.
 
     Args:
         task:       'foraging' o 'prey_predator'.
@@ -162,6 +214,8 @@ def run_factorial(
         base:       Parámetros fijos que sobrescriben BASE_PARAMS[task].
         n_jobs:     Procesos en paralelo (1 = secuencial).
         output_dir: Carpeta de salida.
+        resume:     Ruta de un <nombre>.partial.csv de una corrida interrumpida.
+                    Debe usarse con el mismo diseño; solo se corre lo que falta.
 
     Returns:
         Lista de filas (dicts), ordenada por condición y réplica.
@@ -171,18 +225,49 @@ def run_factorial(
     conditions = build_conditions(task, factors, base)
     jobs = [(task, c, r) for c in conditions for r in range(replicas)]
 
-    rows = []
-    if n_jobs > 1:
-        with ProcessPoolExecutor(max_workers=n_jobs) as ex:
-            for row in tqdm(ex.map(_run_one, jobs, chunksize=1), total=len(jobs),
-                            desc=task, unit="run", ncols=72):
-                rows.append(row)
+    if resume:
+        if not resume.endswith(_PARTIAL_SUFFIX):
+            raise ValueError(f"--resume espera un archivo *{_PARTIAL_SUFFIX}: {resume}")
+        partial = resume
+        path = resume[:-len(_PARTIAL_SUFFIX)] + ".csv"
+        done = _load_partial(partial)
+        todo = _pending_jobs(jobs, done)
+        print(f"  Reanudando: {len(done)} corridas ya guardadas, faltan {len(todo)}")
     else:
-        for job in tqdm(jobs, desc=task, unit="run", ncols=72):
-            rows.append(_run_one(job))
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        path = os.path.join(output_dir, f"{task}_factorial_{stamp}.csv")
+        partial = path[:-len(".csv")] + _PARTIAL_SUFFIX
+        os.makedirs(output_dir, exist_ok=True)
+        done, todo = [], jobs
 
-    stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    path  = foraging.save_csv(rows, os.path.join(output_dir, f"{task}_factorial_{stamp}.csv"))
+    new_rows = []
+    try:
+        if n_jobs > 1:
+            with ProcessPoolExecutor(max_workers=n_jobs) as ex:
+                try:
+                    futs = [ex.submit(_run_one, j) for j in todo]
+                    for f in tqdm(as_completed(futs), total=len(futs), desc=task,
+                                  unit="run", ncols=72):
+                        row = f.result()
+                        _append_row(partial, row)
+                        new_rows.append(row)
+                except BaseException:
+                    ex.shutdown(wait=False, cancel_futures=True)
+                    raise
+        else:
+            for job in tqdm(todo, desc=task, unit="run", ncols=72):
+                row = _run_one(job)
+                _append_row(partial, row)
+                new_rows.append(row)
+    except BaseException:
+        print(f"\n  Interrumpido. Avance guardado en: {partial}\n"
+              f"  Para continuar, repite el comando con: --resume {partial}")
+        raise
+
+    rows = sorted(done + new_rows, key=lambda r: (r["condition_id"], r["replica"]))
+    path = foraging.save_csv(rows, path)
+    if os.path.exists(partial):
+        os.remove(partial)
     print(f"\n  {len(conditions)} condiciones × {replicas} réplicas = {len(rows)} corridas")
     print(f"  CSV: {path}")
 
@@ -277,6 +362,9 @@ def main() -> None:
     ap.add_argument("--out", default="results/experiments", help="carpeta de salida")
     ap.add_argument("--rules", choices=["stimulus_count", "task_adapted"], default=None,
                     help="usa una sola base de reglas en lugar de comparar las dos")
+    ap.add_argument("--resume", default=None, metavar="PARCIAL.csv",
+                    help="continúa una corrida interrumpida desde su archivo *.partial.csv "
+                         "(mismos argumentos que la original)")
     ap.add_argument("--progress", action="store_true",
                     help="en lugar del factorial, compara w_I fijo y difuso en el tiempo y guarda figuras")
     a = ap.parse_args()
@@ -289,7 +377,7 @@ def main() -> None:
         factors.pop("rule_set")
         base = {"rule_set": a.rules}
     run_factorial(a.task, a.replicas, factors=factors, base=base,
-                  n_jobs=a.jobs, output_dir=a.out)
+                  n_jobs=a.jobs, output_dir=a.out, resume=a.resume)
 
 
 if __name__ == "__main__":

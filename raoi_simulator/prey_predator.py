@@ -48,7 +48,6 @@ from tqdm import tqdm
 
 from . import config
 from . import metrics as mtr
-from . import visualization as viz
 from .behavior import (
     combined_direction,
     detect_influence,
@@ -603,6 +602,7 @@ def run(
     )
 
     if animation:
+        from . import visualization as viz  # pygame/OpenCV solo si se anima
         viz.animate_prey_predator(
             report, alive_report,
             {"area_limits": area_limits, "n_predators": n_predators,
