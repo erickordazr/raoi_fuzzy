@@ -185,6 +185,22 @@ def run_factorial(
     path  = foraging.save_csv(rows, os.path.join(output_dir, f"{task}_factorial_{stamp}.csv"))
     print(f"\n  {len(conditions)} condiciones × {replicas} réplicas = {len(rows)} corridas")
     print(f"  CSV: {path}")
+
+    # Excel junto al CSV (mismo nombre). Si faltan pandas/openpyxl se omite y
+    # el CSV, que es el que lee analysis.py, queda intacto.
+    try:
+        from .export import save_xlsx
+        xlsx = save_xlsx(
+            rows, os.path.splitext(path)[0] + ".xlsx",
+            metric_keys=_TASKS[task].METRIC_KEYS,
+            meta={"task": task, "replicas": replicas, "n_conditions": len(conditions),
+                  "factors": factors if factors is not None else DEFAULT_FACTORS[task],
+                  "base": {**BASE_PARAMS[task], **(base or {})}},
+        )
+        print(f"  Excel: {xlsx}")
+    except ImportError:
+        print("  (Excel omitido: instala pandas y openpyxl con "
+              "'pip install pandas openpyxl')")
     return rows
 
 
