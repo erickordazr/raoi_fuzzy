@@ -22,7 +22,8 @@ raoi_simulator/
 ├── aggregation.py      Tarea de agregación multi-estímulo
 ├── foraging.py         Tarea de foraging con w_I difuso y obstáculos
 ├── prey_predator.py    Tarea de prey-predator con w_I difuso en predadores
-├── experiments.py      Diseños factoriales (CSV por corrida, en paralelo) y curvas de avance
+├── experiments.py      Diseños factoriales (CSV + Excel por corrida, en paralelo) y curvas de avance
+├── export.py           Exportación a Excel (.xlsx): runs, summary, medians y meta
 ├── analysis.py         Análisis pareado OFF/ON y entre bases de reglas (Wilcoxon, r)
 ├── visualization.py    Renderizado Pygame y video OpenCV
 └── __init__.py
@@ -75,7 +76,7 @@ report, data, metrics = run(
 from raoi_simulator.aggregation import statistical_run
 
 results = statistical_run(replicas=30)
-# Las 8 gráficas se guardan automáticamente en results/figures/
+# Las 8 gráficas, el CSV, el .npy y el .xlsx se guardan en results/<n>/ (figuras en results/<n>/figures/)
 ```
 
 ### Regenerar gráficas desde un .npy guardado
@@ -87,18 +88,18 @@ generate_all(results, all_reports, output_dir="figures")
 
 # Sin reportes (solo métricas escalares — figuras 1, 4, 5, 6, 7)
 import numpy as np
-results = np.load("results/stat_YYYYMMDD_HHMMSS.npy", allow_pickle=True).item()
+results = np.load("results/<n>/stat_YYYYMMDD_HHMMSS.npy", allow_pickle=True).item()
 generate_all(results, reports=[], output_dir="figures")
 
 # O desde línea de comandos
-python -m raoi_simulator.plots results/stat_YYYYMMDD_HHMMSS.npy figures/
+python -m raoi_simulator.plots results/<n>/stat_YYYYMMDD_HHMMSS.npy figures/
 ```
 
 ---
 
 ## Foraging y prey-predator
 
-Ambas tareas usan el mismo sistema difuso de la agregación (`fuzzy_influence.compute_wi`, mismas funciones de membresía y las dos bases de reglas de 9 reglas). Solo cambia de dónde salen las tres entradas. Con `use_fuzzy=False`, w_I es constante: `config.RAOI_WEIGHTS["w_I"]` = 0.2, el valor del modelo RAOI de referencia, la componente más débil junto a w_r = 0.8, w_o = 0.5 y w_a = 0.3. El w_I difuso medio medido es de 0.48 a 0.74, así que la comparación OFF/ON incluye tanto la adaptación como una influencia media mayor.
+Ambas tareas usan el mismo sistema difuso de la agregación (`fuzzy_influence.compute_wi`, mismas funciones de membresía y las dos bases de reglas de 9 reglas). Solo cambia de dónde salen las tres entradas. Con `use_fuzzy=False`, w_I es constante: `config.RAOI_WEIGHTS["w_I"]` = 0.6. Queda entre w_r = 0.8 y w_o = 0.5 (0.8 > 0.6 > 0.5 > 0.3) y aporta 0.6 / (0.6 + 0.8) ≈ 43 % del rumbo, dentro del rango difuso [0.10, 1.20]. Para ver cuánta influencia aplica el difuso en promedio frente a este control, compara `influence_weight_mean` entre OFF y ON.
 
 | Entrada | Foraging | Prey-predator (solo predadores) |
 |---|---|---|
@@ -147,14 +148,14 @@ python -m raoi_simulator.experiments foraging 60 --jobs 4
 python -m raoi_simulator.experiments prey_predator 60 --jobs 4
 ```
 
-Por defecto se corre el diseño del paper (`experiments.DEFAULT_FACTORS`), con tres modos de w_I: fijo 0.2, difuso `stimulus_count` y difuso `task_adapted`.
+Por defecto se corre el diseño del paper (`experiments.DEFAULT_FACTORS`), con tres modos de w_I: fijo 0.6, difuso `stimulus_count` y difuso `task_adapted`.
 
 - Foraging: modo de w_I × `individuals` {20, 50} × obstáculos {none, medium} = 12 condiciones.
 - Prey-predator: modo de w_I × `n_predators` {20, 50} × obstáculos {none, medium} × `n_preys` {1, 3} = 24 condiciones.
 
 Con `--rules stimulus_count` (o `task_adapted`) se usa una sola base y quedan 2 modos.
 
-Se guarda un CSV con una fila por corrida (condición, réplica, semilla, parámetros y métricas) en `results/experiments/`. Los factores y parámetros fijos se cambian con `run_factorial(task, replicas, factors=..., base=...)`. Las condiciones con w_I fijo se corren una sola vez, porque ahí la base de reglas no interviene.
+Se guarda un CSV con una fila por corrida (condición, réplica, semilla, parámetros y métricas) en `results/experiments/`, y junto a él un Excel con el mismo nombre (ver [Exportación a Excel](#exportación-a-excel)). Los factores y parámetros fijos se cambian con `run_factorial(task, replicas, factors=..., base=...)`. Las condiciones con w_I fijo se corren una sola vez, porque ahí la base de reglas no interviene.
 
 ### Flujo de experimentos
 
@@ -273,9 +274,43 @@ Con señal ambigua (varios estímulos), la densidad domina: muchos vecinos siemp
 
 ---
 
+## Exportación a Excel
+
+Las corridas estadísticas y los diseños factoriales guardan, junto al CSV, un `.xlsx` con el mismo nombre (`raoi_simulator/export.py`):
+
+| Origen | Ruta del Excel |
+|---|---|
+| Agregación, `statistical_run()` | `results/<n>/stat_<fecha>.xlsx` (`<n>` es la carpeta numerada del experimento) |
+| Foraging, `statistical_run()` | `results/foraging/foraging_<fecha>.xlsx` |
+| Prey-predator, `statistical_run()` | `results/prey_predator/prey_predator_<fecha>.xlsx` |
+| Diseño factorial | `results/experiments/<tarea>_factorial_<fecha>.xlsx` |
+
+Hojas del archivo:
+
+| Hoja | Contenido |
+|---|---|
+| `runs` | Una fila por corrida: condición, réplica, semilla, parámetros y métricas. Incluye la columna `w_I_mode` (`fixed` / `fuzzy`). |
+| `summary` | Formato largo, una fila por condición × métrica: `n_valid`, `n_runs`, mediana, Q1, Q3, media y desviación estándar. |
+| `medians` | Formato ancho: una fila por condición y una columna por métrica, con la mediana. |
+| `meta` | Reproducibilidad: fecha, número de corridas, semilla base, `w_I_fijo`, `W_I_MIN`, `W_I_MAX`, `DENSITY_SATURATION`, `FUZZY_RULE_SET`, commit de git, versiones de Python, NumPy y pandas, y los parámetros del experimento. |
+
+En agregación, las métricas por estímulo se abren en columnas `<métrica>_s1`, `<métrica>_s2`, etc.
+
+El Excel necesita `pandas` y `openpyxl` (ya están en `requirements.txt`). Si faltan, se omite el Excel y el CSV queda intacto. `analysis.py` sigue leyendo el CSV, no el Excel.
+
+También se pueden exportar filas propias:
+
+```python
+from raoi_simulator.export import save_xlsx
+
+save_xlsx(rows, "results/mi_experimento.xlsx", meta={"nota": "prueba piloto"})
+```
+
+---
+
 ## Gráficas estadísticas
 
-Las 8 figuras se generan automáticamente en `results/figures/` al ejecutar `statistical_run()`. Las figuras 2, 3 y 8 requieren los reportes completos de posición y estado; las demás solo necesitan las métricas escalares.
+Las 8 figuras se generan automáticamente en `results/<n>/figures/` al ejecutar `statistical_run()`. Las figuras 2, 3 y 8 requieren los reportes completos de posición y estado; las demás solo necesitan las métricas escalares.
 
 ### Figura 1 — `1_convergence_distribution.png`
 
@@ -359,4 +394,4 @@ FIME — Universidad Autónoma de Nuevo León
 
 **Referencias:**  
 Ordaz-Rivas et al. (2018). *Collective Tasks for a Flock of Robots Using Influence Factor.* Journal of Intelligent & Robotic Systems.  
-Galván-Vázquez, D. A., Ordaz-Rivas, E., Torres-Treviño, L. M. (2026). *Fuzzy Adaptive Influence Weight for Multi-Stimulus Aggregation in RAOI Swarm Robotics.* MICAI 2026.
+Galván-Vázquez, D. A., Ordaz-Rivas, E., Torres-Treviño, L. M. (2026). *Fuzzy Adaptive Influence Weight for Multi-Stimulus Aggregation in RAOI Swarm Robotics.* COMIA 2027.
