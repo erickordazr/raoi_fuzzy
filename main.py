@@ -12,6 +12,9 @@ obstáculos estáticos.
 Autores:
     Erick Ordaz-Rivas <erick.ordazrv@uanl.edu.mx>
     FIME — Universidad Autónoma de Nuevo León
+
+    Dominik Alejandro Galvan Vazquez <dominik.galvanv@uanl.edu.mx>
+    FIME — Universidad Autónoma de Nuevo León
 """
 
 from raoi_simulator import aggregation, foraging, prey_predator
